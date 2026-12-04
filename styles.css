@@ -437,6 +437,213 @@ html, body {
   color: var(--text-muted);
 }
 
+.mode-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.badge-fixed {
+  background: #ede9fe;
+  color: #6d28d9;
+  border: 1px solid #ddd6fe;
+}
+
+/* ===========================
+   COUPONS PAGE
+   =========================== */
+.coupons-header-card {
+  padding: 13px 16px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.coupon-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+
+.coupon-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.coupon-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+.coupon-thumb-btn {
+  border: none;
+  padding: 0;
+  margin: 0;
+  background: #0f172a;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  cursor: pointer;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.coupon-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.coupon-thumb-hint {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.coupon-card-body {
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.coupon-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.coupon-card-scope {
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 5px 8px;
+}
+
+.coupon-card-actions {
+  margin-top: auto;
+  padding-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.coupon-scope-banner {
+  background: var(--primary-soft);
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: var(--text);
+}
+
+/* Fullscreen Coupon Lightbox */
+.coupon-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 160;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(4px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.coupon-lightbox.hidden {
+  display: none;
+}
+
+.coupon-lightbox-close {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 165;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.coupon-lightbox-close:hover {
+  background: rgba(255, 255, 255, 0.2);
+  transform: scale(1.06);
+}
+
+.coupon-lightbox-content {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.coupon-lightbox-img {
+  max-width: 96vw;
+  max-height: calc(100vh - 110px);
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  cursor: zoom-out;
+}
+
+.coupon-lightbox-caption {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  padding: 9px 16px;
+  border-radius: 12px;
+  max-width: 92vw;
+  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  font-size: 13px;
+}
+
+.coupon-lightbox-scope {
+  color: #93c5fd;
+  font-weight: 700;
+}
+
 /* ===========================
    CARDS, BADGES & COLORS
    =========================== */
@@ -1393,7 +1600,8 @@ html, body {
    TABLET & MOBILE RESPONSIVE
    =========================== */
 @media (max-width: 1040px) {
-  .scheme-selector-grid {
+  .scheme-selector-grid,
+  .coupon-grid {
     grid-template-columns: repeat(2, 1fr);
   }
 }
@@ -1478,6 +1686,19 @@ html, body {
   .mode-tab-desc,
   .mode-meta {
     display: none;
+  }
+
+  .mode-bar-right,
+  .coupon-tab-wrap {
+    width: 100%;
+  }
+
+  .coupon-tab-wrap .mode-tab {
+    width: 100%;
+  }
+
+  .coupon-grid {
+    grid-template-columns: 1fr;
   }
 
   .scheme-selector-grid {

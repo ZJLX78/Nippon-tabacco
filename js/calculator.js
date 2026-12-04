@@ -7,7 +7,7 @@
  *   3) 人民币计价特例（如中国机场/飞机免税）：直接按人民币原价计算成本，不乘日元汇率。
  */
 
-import { DUTY_FREE_DISCOUNTS } from './data.js';
+import { DUTY_FREE_DISCOUNTS } from './data.js?v=7';
 
 export function getActiveExchangeRate(config) {
   const channel = config.activeRateChannel || 'unionpay';
@@ -34,6 +34,14 @@ export function isCouponDisabled(product) {
   return note.includes('不可用各类优惠券') || note.includes('不可享受机场免税店');
 }
 
+export function getFixedDiscountRate(product) {
+  if (!product) return null;
+  const val = Number(product.fixedDiscountRate);
+  if (Number.isFinite(val) && val > 0 && val < 1) return val;
+  if (String(product.name || '').includes('85折')) return 0.85;
+  return null;
+}
+
 /**
  * 计算单款商品在当前模式（本土退税开关 / 免税优惠方案）下的完整成本、利润与溢价率
  * @param {object} product
@@ -58,6 +66,7 @@ export function calcProductProfit(product, config, options = {}) {
   let taxRefundSavedJpy = 0;
   let discountSavedJpy = 0;
   let couponBlocked = false;
+  let hasFixedDiscount = false;
   let appliedRuleLabel = '';
   let appliedRuleFormula = '';
 
@@ -85,9 +94,18 @@ export function calcProductProfit(product, config, options = {}) {
     // 免税版：原价为免税店不含税原价
     const scheme =
       DUTY_FREE_DISCOUNTS.find((d) => d.id === dutyFreeSchemeId) || DUTY_FREE_DISCOUNTS[3];
+    const fixedRate = getFixedDiscountRate(product);
     couponBlocked = isCouponDisabled(product);
 
-    if (couponBlocked) {
+    if (fixedRate !== null) {
+      hasFixedDiscount = true;
+      effectiveDiscountRate = fixedRate;
+      costJpy = originalPrice * effectiveDiscountRate;
+      discountSavedJpy = originalPrice - costJpy;
+      const offPct = Math.round((1 - effectiveDiscountRate) * 100);
+      appliedRuleLabel = `固定 ${offPct}% OFF（不随方案变动）`;
+      appliedRuleFormula = `${formatJpy(originalPrice)} × ${effectiveDiscountRate} = ${formatJpy(costJpy)}`;
+    } else if (couponBlocked) {
       effectiveDiscountRate = 1.0;
       costJpy = originalPrice;
       appliedRuleLabel = '不可用券 · 免税原价';
@@ -158,6 +176,7 @@ export function calcProductProfit(product, config, options = {}) {
     taxRefundSavedJpy: round2(taxRefundSavedJpy),
     discountSavedJpy: round2(discountSavedJpy),
     couponBlocked,
+    hasFixedDiscount,
     appliedRuleLabel,
     appliedRuleFormula,
 

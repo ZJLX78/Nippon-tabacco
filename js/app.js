@@ -13,17 +13,18 @@ import {
   RATE_CHANNELS,
   DUTY_FREE_DISCOUNTS,
   BRAND_CATEGORIES,
-} from './data.js';
+} from './data.js?v=7';
 import {
   getActiveExchangeRate,
   detectChannelFromName,
+  getFixedDiscountRate,
   calcProductProfit,
   rankProducts,
   formatCny,
   formatJpy,
   formatPct,
   round1,
-} from './calculator.js';
+} from './calculator.js?v=7';
 import {
   loadState,
   saveState,
@@ -37,7 +38,7 @@ import {
   fetchCardNetworkRates,
   exportStateAsJson,
   parseImportedJson,
-} from './storage.js';
+} from './storage.js?v=7';
 
 // ========================
 // 全局状态与权限锁
@@ -82,13 +83,15 @@ const ui = {
   bulkBrand: 'ALL',
   bulkSearch: '',
 
-  // 当前正在上传图片的商品 ID
+  // 当前正在上传图片的商品 ID / 优惠券 ID
   pendingImageProductId: null,
+  pendingCouponImageId: null,
 };
 
 function getInitialPageFromHash() {
   const hash = (window.location.hash || '').replace('#', '');
   if (hash === 'domestic') return 'domestic';
+  if (hash === 'coupons') return 'coupons';
   if (hash === 'bulk' && isSessionUnlocked()) return 'bulk';
   return 'duty_free';
 }
@@ -108,13 +111,16 @@ const els = {
   tabDutyFreeBtn: document.getElementById('tabDutyFreeBtn'),
   tabDomesticBtn: document.getElementById('tabDomesticBtn'),
   tabBulkBtn: document.getElementById('tabBulkBtn'),
+  tabCouponsBtn: document.getElementById('tabCouponsBtn'),
   dutyFreeCountDesc: document.getElementById('dutyFreeCountDesc'),
   domesticCountDesc: document.getElementById('domesticCountDesc'),
+  couponsCountDesc: document.getElementById('couponsCountDesc'),
   pageSummaryMeta: document.getElementById('pageSummaryMeta'),
 
   pageDutyFree: document.getElementById('pageDutyFree'),
   pageDomestic: document.getElementById('pageDomestic'),
   pageBulk: document.getElementById('pageBulk'),
+  pageCoupons: document.getElementById('pageCoupons'),
 
   toggleEditModeBtn: document.getElementById('toggleEditModeBtn'),
   openSettingsBtn: document.getElementById('openSettingsBtn'),
@@ -127,8 +133,13 @@ const els = {
   modalFooter: document.getElementById('modalFooter'),
   modalCloseBtn: document.getElementById('modalCloseBtn'),
 
+  couponLightbox: document.getElementById('couponLightbox'),
+  couponLightboxCloseBtn: document.getElementById('couponLightboxCloseBtn'),
+  couponLightboxContent: document.getElementById('couponLightboxContent'),
+
   importFileInput: document.getElementById('importFileInput'),
   imageUploadInput: document.getElementById('imageUploadInput'),
+  couponImageUploadInput: document.getElementById('couponImageUploadInput'),
   toast: document.getElementById('toast'),
 };
 
@@ -317,7 +328,7 @@ function renderHeader() {
   els.activeRateLabel.textContent = activeChannelObj.label;
   els.exchangeRateInput.value = activeEntry.value;
   els.exchangeRateInput.disabled = !ui.isEditMode;
-  els.syncRateBtn.style.display = ui.isEditMode ? '' : 'none';
+  els.syncRateBtn.style.display = '';
 
   // 编辑模式 / 只读模式顶部控件控制
   if (els.toggleEditModeBtn) {
@@ -343,8 +354,12 @@ function renderHeader() {
 
   const dfCount = getProductsByChannel('duty_free').length;
   const dmCount = getProductsByChannel('domestic').length;
+  const cpCount = (state.coupons || []).length;
   els.dutyFreeCountDesc.textContent = `机场免税 · ${dfCount}款`;
   els.domesticCountDesc.textContent = `堂吉诃德/便利店 · ${dmCount}款`;
+  if (els.couponsCountDesc) {
+    els.couponsCountDesc.textContent = `${cpCount}张`;
+  }
 }
 
 function renderTabs() {
@@ -354,6 +369,7 @@ function renderTabs() {
   const isDf = ui.page === 'duty_free';
   const isDm = ui.page === 'domestic';
   const isBulk = ui.page === 'bulk';
+  const isCoupons = ui.page === 'coupons';
 
   els.tabDutyFreeBtn.classList.toggle('active', isDf);
   els.tabDutyFreeBtn.setAttribute('aria-selected', String(isDf));
@@ -362,10 +378,17 @@ function renderTabs() {
   els.tabBulkBtn.style.display = ui.isEditMode ? '' : 'none';
   els.tabBulkBtn.classList.toggle('active', isBulk);
   els.tabBulkBtn.setAttribute('aria-selected', String(isBulk));
+  if (els.tabCouponsBtn) {
+    els.tabCouponsBtn.classList.toggle('active', isCoupons);
+    els.tabCouponsBtn.setAttribute('aria-selected', String(isCoupons));
+  }
 
   els.pageDutyFree.style.display = isDf ? '' : 'none';
   els.pageDomestic.style.display = isDm ? '' : 'none';
   els.pageBulk.style.display = isBulk ? '' : 'none';
+  if (els.pageCoupons) {
+    els.pageCoupons.style.display = isCoupons ? '' : 'none';
+  }
 
   const activeChanLabel =
     RATE_CHANNELS.find((c) => c.id === state.config.activeRateChannel)?.label || '银联';
@@ -420,14 +443,13 @@ function renderProductListSection({
               <span class="badge badge-brand">${escapeHtml(product.brand)}</span>
               ${calc.isCnyDirect ? '<span class="badge badge-cny">人民币直购</span>' : ''}
               ${
-                channel === 'duty_free' && calc.couponBlocked && !calc.isCnyDirect
-                  ? '<span class="badge badge-nocoupon">不可用券 · 免税原价</span>'
-                  : ''
-              }
-              ${
-                channel === 'duty_free' && !calc.couponBlocked && calc.effectiveDiscountRate < 1
-                  ? `<span class="badge badge-discount">${Math.round((1 - calc.effectiveDiscountRate) * 100)}% OFF</span>`
-                  : ''
+                channel === 'duty_free' && calc.hasFixedDiscount
+                  ? `<span class="badge badge-fixed">固定 ${Math.round((1 - calc.effectiveDiscountRate) * 100)}% OFF</span>`
+                  : channel === 'duty_free' && calc.couponBlocked && !calc.isCnyDirect
+                    ? '<span class="badge badge-nocoupon">不可用券 · 免税原价</span>'
+                    : channel === 'duty_free' && !calc.couponBlocked && calc.effectiveDiscountRate < 1
+                      ? `<span class="badge badge-discount">${Math.round((1 - calc.effectiveDiscountRate) * 100)}% OFF</span>`
+                      : ''
               }
             </div>
             <div class="model-cell-meta">
@@ -602,14 +624,13 @@ function renderProductListSection({
                 <span class="badge badge-brand">${escapeHtml(product.brand)}</span>
                 ${calc.isCnyDirect ? '<span class="badge badge-cny">人民币直购</span>' : ''}
                 ${
-                  channel === 'duty_free' && calc.couponBlocked && !calc.isCnyDirect
-                    ? '<span class="badge badge-nocoupon">不可用券 · 免税原价</span>'
-                    : ''
-                }
-                ${
-                  channel === 'duty_free' && !calc.couponBlocked && calc.effectiveDiscountRate < 1
-                    ? `<span class="badge badge-discount">${Math.round((1 - calc.effectiveDiscountRate) * 100)}% OFF</span>`
-                    : ''
+                  channel === 'duty_free' && calc.hasFixedDiscount
+                    ? `<span class="badge badge-fixed">固定 ${Math.round((1 - calc.effectiveDiscountRate) * 100)}% OFF</span>`
+                    : channel === 'duty_free' && calc.couponBlocked && !calc.isCnyDirect
+                      ? '<span class="badge badge-nocoupon">不可用券 · 免税原价</span>'
+                      : channel === 'duty_free' && !calc.couponBlocked && calc.effectiveDiscountRate < 1
+                        ? `<span class="badge badge-discount">${Math.round((1 - calc.effectiveDiscountRate) * 100)}% OFF</span>`
+                        : ''
                 }
                 ${product.popularFlavors ? `<span class="badge badge-flavor">易出：${escapeHtml(product.popularFlavors)}</span>` : ''}
               </div>
@@ -727,7 +748,9 @@ function renderDutyFreePage() {
   };
 
   // 4 档免税优惠方案卡片
-  const eligibleDf = allDf.filter((p) => !p.noCoupon && p.currency !== 'CNY');
+  const eligibleDf = allDf.filter(
+    (p) => !p.noCoupon && p.currency !== 'CNY' && getFixedDiscountRate(p) === null
+  );
   const schemeTilesHtml = DUTY_FREE_DISCOUNTS.map((scheme) => {
     const rankedEligible = rankProducts(
       eligibleDf.length > 0 ? eligibleDf : allDf,
@@ -1238,9 +1261,80 @@ function renderBulkPage() {
   `;
 }
 
+// ========================
+// 页面四：免税店优惠券
+// ========================
+function renderCouponsPage() {
+  const coupons = state.coupons || [];
+
+  const cardsHtml = coupons
+    .map((c) => {
+      const hasImg = Boolean(c.imageUrl && c.imageUrl.trim());
+      return `
+        <div class="coupon-card">
+          <button
+            type="button"
+            class="coupon-thumb-btn"
+            data-open-coupon="${escapeHtml(c.id)}"
+            title="点击查看大图与可用范围"
+          >
+            ${
+              hasImg
+                ? `<img src="${escapeHtml(c.imageUrl)}" alt="${escapeHtml(c.name)}" loading="lazy" />`
+                : `<div style="color: #94a3b8; font-size: 13px;">🖼️ 暂无图片</div>`
+            }
+            <span class="coupon-thumb-hint">点击查看大图</span>
+          </button>
+
+          <div class="coupon-card-body">
+            <div class="coupon-card-title" data-open-coupon-title="${escapeHtml(c.id)}">
+              ${escapeHtml(c.name)}
+            </div>
+            <div class="coupon-card-scope">
+              <strong>可用范围：</strong>${escapeHtml(c.scope || '见图中商店')}
+            </div>
+            ${
+              ui.isEditMode
+                ? `
+              <div class="coupon-card-actions">
+                <button type="button" class="btn btn-sm" data-edit-coupon="${escapeHtml(c.id)}">编辑</button>
+                <button type="button" class="btn btn-sm btn-danger" data-delete-coupon="${escapeHtml(c.id)}">删除</button>
+              </div>`
+                : ''
+            }
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+
+  els.pageCoupons.innerHTML = `
+    <div class="card coupons-header-card">
+      <div>
+        <div style="font-size: 15px; font-weight: 800;">机场免税店优惠券汇总</div>
+        <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">
+          点击任意优惠券图片或标题，即可查看高清大图与具体可用范围。
+        </div>
+      </div>
+      ${
+        ui.isEditMode
+          ? `<button id="addCouponBtn" type="button" class="btn btn-primary btn-sm">+ 上传新优惠券</button>`
+          : ''
+      }
+    </div>
+
+    ${
+      coupons.length > 0
+        ? `<div class="coupon-grid">${cardsHtml}</div>`
+        : `<div class="card empty-state"><div style="font-size: 26px; margin-bottom: 6px;">🎟️</div><div>暂无优惠券</div></div>`
+    }
+  `;
+}
+
 function renderActivePage() {
   if (ui.page === 'duty_free') renderDutyFreePage();
   else if (ui.page === 'domestic') renderDomesticPage();
+  else if (ui.page === 'coupons') renderCouponsPage();
   else renderBulkPage();
 }
 
@@ -1256,7 +1350,12 @@ function switchPage(page) {
     page = 'duty_free';
   }
   ui.page = page;
-  const hashMap = { duty_free: '#duty-free', domestic: '#domestic', bulk: '#bulk' };
+  const hashMap = {
+    duty_free: '#duty-free',
+    domestic: '#domestic',
+    bulk: '#bulk',
+    coupons: '#coupons',
+  };
   if (window.location.hash !== hashMap[page]) {
     history.replaceState(null, '', hashMap[page]);
   }
@@ -1279,6 +1378,145 @@ function closeModal() {
   els.modalBody.innerHTML = '';
   els.modalFooter.innerHTML = '';
   ui.pendingImageProductId = null;
+  ui.pendingCouponImageId = null;
+}
+
+function closeCouponLightbox() {
+  if (!els.couponLightbox) return;
+  els.couponLightbox.classList.add('hidden');
+  els.couponLightboxContent.innerHTML = '';
+}
+
+// 1b. 全屏优惠券大图预览弹窗 & 编辑弹窗
+function openCouponViewModal(couponId) {
+  const coupon = (state.coupons || []).find((c) => c.id === couponId);
+  if (!coupon) return;
+  const hasImg = Boolean(coupon.imageUrl && coupon.imageUrl.trim());
+
+  els.couponLightboxContent.innerHTML = `
+    ${
+      hasImg
+        ? `<img id="couponLightboxImg" class="coupon-lightbox-img" src="${escapeHtml(coupon.imageUrl)}" alt="${escapeHtml(coupon.name)}" title="点击图片关闭" />`
+        : `<div style="color: #cbd5e1; font-size: 16px;">暂无优惠券图片</div>`
+    }
+    <div class="coupon-lightbox-caption" id="couponLightboxCaption">
+      <strong>${escapeHtml(coupon.name)}</strong>
+      <span class="coupon-lightbox-scope">可用范围：${escapeHtml(coupon.scope || '见图中商店')}</span>
+      ${
+        ui.isEditMode
+          ? `<button type="button" class="btn btn-sm" id="couponLightboxEditBtn">编辑</button>`
+          : ''
+      }
+    </div>
+  `;
+
+  els.couponLightbox.classList.remove('hidden');
+
+  const imgEl = document.getElementById('couponLightboxImg');
+  if (imgEl) {
+    imgEl.addEventListener('click', closeCouponLightbox);
+  }
+  const captionEl = document.getElementById('couponLightboxCaption');
+  if (captionEl) {
+    captionEl.addEventListener('click', (e) => e.stopPropagation());
+  }
+  const editBtn = document.getElementById('couponLightboxEditBtn');
+  if (editBtn) {
+    editBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeCouponLightbox();
+      openCouponEditModal(coupon.id);
+    });
+  }
+}
+
+function openCouponEditModal(couponId = null) {
+  if (!ui.isEditMode) return;
+  const isEdit = Boolean(couponId);
+  const existing = isEdit ? (state.coupons || []).find((c) => c.id === couponId) : null;
+  const c = existing || { id: '', name: '', scope: '见图中商店', imageUrl: '' };
+
+  const bodyHtml = `
+    <div class="form-grid">
+      <div class="form-field full">
+        <label>优惠券名称 *</label>
+        <input id="cfName" type="text" placeholder="如：ANA预约8%免税店优惠券（成田可用）" value="${escapeHtml(c.name)}" />
+      </div>
+      <div class="form-field full">
+        <label>可用范围 *</label>
+        <input id="cfScope" type="text" placeholder="如：见图中商店 / 羽田T3 109ANA免税店可用" value="${escapeHtml(c.scope)}" />
+      </div>
+      <div class="form-field full">
+        <label>优惠券图片</label>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 4px;">
+          <button id="cfUploadBtn" type="button" class="btn btn-sm btn-primary">📷 从手机/电脑选图上传</button>
+          <span id="cfUploadStatus" class="form-hint">${c.imageUrl?.startsWith('data:') ? '已选择本地压缩图片' : ''}</span>
+        </div>
+        <input id="cfImgUrl" type="text" placeholder="./images/xxx.jpg 或 https://..." value="${escapeHtml(c.imageUrl && !c.imageUrl.startsWith('data:') ? c.imageUrl : '')}" />
+      </div>
+    </div>
+  `;
+
+  openModal(
+    isEdit ? `编辑优惠券 · ${c.name}` : '上传新优惠券',
+    bodyHtml,
+    `
+      <button type="button" class="btn" id="cfCancelBtn">取消</button>
+      <button type="button" class="btn btn-primary" id="cfSaveBtn">${isEdit ? '保存修改' : '添加优惠券'}</button>
+    `
+  );
+
+  let tempDataUrl = c.imageUrl?.startsWith('data:') ? c.imageUrl : '';
+  ui.pendingCouponImageId = 'modal_temp';
+
+  document.getElementById('cfUploadBtn').addEventListener('click', () => {
+    els.couponImageUploadInput.value = '';
+    els.couponImageUploadInput.click();
+  });
+
+  els.couponImageUploadInput.onchange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      showToast('正在压缩优惠券图片...');
+      tempDataUrl = await compressImageFile(file);
+      const statusEl = document.getElementById('cfUploadStatus');
+      if (statusEl) statusEl.textContent = `已加载：${file.name}`;
+      showToast('图片已就绪，点击保存即可');
+    } catch (err) {
+      showToast(`图片处理失败：${err.message}`);
+    }
+  };
+
+  document.getElementById('cfCancelBtn').addEventListener('click', closeModal);
+  document.getElementById('cfSaveBtn').addEventListener('click', () => {
+    const name = document.getElementById('cfName').value.trim();
+    const scope = document.getElementById('cfScope').value.trim() || '见图中商店';
+    const urlInput = document.getElementById('cfImgUrl').value.trim();
+    if (!name) {
+      showToast('请填写优惠券名称');
+      return;
+    }
+    const finalImg = urlInput || tempDataUrl || '';
+    if (!Array.isArray(state.coupons)) state.coupons = [];
+
+    if (existing) {
+      existing.name = name;
+      existing.scope = scope;
+      existing.imageUrl = finalImg;
+    } else {
+      state.coupons.push({
+        id: `coupon-${Date.now()}`,
+        name,
+        scope,
+        imageUrl: finalImg,
+      });
+    }
+    saveState(state, { immediateRemote: true });
+    closeModal();
+    renderAll();
+    showToast(existing ? '优惠券已更新' : '已添加新优惠券');
+  });
 }
 
 // 1. 商品预览图弹窗（编辑模式下支持选图/填路径；只读模式下仅看大图）
@@ -1492,6 +1730,11 @@ function openProductModal(productId = null, duplicateFromId = null) {
       </div>
 
       <div class="form-field full">
+        <label>固定折扣率（可选，如固定 85 折填 0.85；留空则跟随顶部免税优惠方案）</label>
+        <input id="pfFixedDiscount" type="number" step="0.01" min="0.1" max="0.99" placeholder="例如 0.85 代表固定 15% OFF" value="${p.fixedDiscountRate ?? ''}" />
+      </div>
+
+      <div class="form-field full">
         <label>折扣说明</label>
         <input id="pfDiscountNote" type="text" placeholder="如：不可用各类优惠券 / 网上预约3件85折" value="${escapeHtml(p.discountNote)}" />
       </div>
@@ -1573,6 +1816,8 @@ function openProductModal(productId = null, duplicateFromId = null) {
 
     const sellRaw = document.getElementById('pfSell').value.trim();
     const fastRaw = document.getElementById('pfFast').value.trim();
+    const fixedRaw = document.getElementById('pfFixedDiscount').value.trim();
+    const fixedVal = fixedRaw !== '' && Number(fixedRaw) > 0 && Number(fixedRaw) < 1 ? Number(fixedRaw) : null;
     const imgInputVal = document.getElementById('pfImg').value.trim();
     const discountNote = discountNoteInput.value.trim();
     const noCoupon = noCouponCheck.checked || discountNote.includes('不可用各类优惠券');
@@ -1585,6 +1830,7 @@ function openProductModal(productId = null, duplicateFromId = null) {
       currency: document.getElementById('pfCurrency').value === 'CNY' ? 'CNY' : 'JPY',
       originalPrice: orig,
       noCoupon,
+      fixedDiscountRate: fixedVal,
       discountNote,
       sellPriceCny: sellRaw !== '' && Number(sellRaw) > 0 ? Number(sellRaw) : null,
       fastSellPriceCny: fastRaw !== '' && Number(fastRaw) > 0 ? Number(fastRaw) : null,
@@ -1896,6 +2142,7 @@ els.syncRateBtn.addEventListener('click', () => syncRatesFromServer(false));
 els.tabDutyFreeBtn.addEventListener('click', () => switchPage('duty_free'));
 els.tabDomesticBtn.addEventListener('click', () => switchPage('domestic'));
 els.tabBulkBtn.addEventListener('click', () => switchPage('bulk'));
+els.tabCouponsBtn?.addEventListener('click', () => switchPage('coupons'));
 
 els.openSettingsBtn.addEventListener('click', openSettingsModal);
 els.openAddProductBtn.addEventListener('click', () => openProductModal(null));
@@ -1905,9 +2152,19 @@ els.modalCloseBtn.addEventListener('click', closeModal);
 els.modalBackdrop.addEventListener('click', (e) => {
   if (e.target === els.modalBackdrop) closeModal();
 });
+els.couponLightboxCloseBtn?.addEventListener('click', closeCouponLightbox);
+els.couponLightbox?.addEventListener('click', (e) => {
+  if (e.target === els.couponLightbox || e.target === els.couponLightboxContent) {
+    closeCouponLightbox();
+  }
+});
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !els.modalBackdrop.classList.contains('hidden')) {
-    closeModal();
+  if (e.key === 'Escape') {
+    if (els.couponLightbox && !els.couponLightbox.classList.contains('hidden')) {
+      closeCouponLightbox();
+    } else if (!els.modalBackdrop.classList.contains('hidden')) {
+      closeModal();
+    }
   }
 });
 
@@ -1949,8 +2206,39 @@ els.imageUploadInput.addEventListener('change', async (e) => {
 
 // 主内容区点击委托
 document.querySelector('main').addEventListener('click', (e) => {
+  // 点击优惠券标题也可查看大图
+  const couponTitle = e.target.closest('[data-open-coupon-title]');
+  if (couponTitle) {
+    openCouponViewModal(couponTitle.dataset.openCouponTitle);
+    return;
+  }
+
   const target = e.target.closest('button');
   if (!target) return;
+
+  if (target.id === 'addCouponBtn') {
+    openCouponEditModal(null);
+    return;
+  }
+  if (target.dataset.openCoupon) {
+    openCouponViewModal(target.dataset.openCoupon);
+    return;
+  }
+  if (target.dataset.editCoupon) {
+    openCouponEditModal(target.dataset.editCoupon);
+    return;
+  }
+  if (target.dataset.deleteCoupon) {
+    const cid = target.dataset.deleteCoupon;
+    const c = (state.coupons || []).find((item) => item.id === cid);
+    if (c && confirm(`确定删除优惠券「${c.name}」吗？`)) {
+      state.coupons = state.coupons.filter((item) => item.id !== cid);
+      saveState(state, { immediateRemote: true });
+      renderAll();
+      showToast('已删除优惠券');
+    }
+    return;
+  }
 
   // 切换免税版 4 档优惠方案
   if (target.dataset.selectScheme) {

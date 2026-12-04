@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="theme-color" content="#ffffff" />
   <title>日本香烟扫货利润计算器</title>
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
 </head>
 <body>
   <header class="topbar">
@@ -100,7 +100,21 @@
         </button>
       </div>
 
-      <div id="pageSummaryMeta" class="mode-meta"></div>
+      <div class="mode-bar-right">
+        <div id="pageSummaryMeta" class="mode-meta"></div>
+        <div class="mode-tabs coupon-tab-wrap" role="tablist" aria-label="优惠券">
+          <button
+            id="tabCouponsBtn"
+            class="mode-tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+          >
+            <span>🎟️ 优惠券</span>
+            <span id="couponsCountDesc" class="mode-tab-desc">4张</span>
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- 页面一：免税版香烟 -->
@@ -111,6 +125,9 @@
 
     <!-- 页面三：批量改价 -->
     <section id="pageBulk" class="channel-page" style="display: none;"></section>
+
+    <!-- 页面四：优惠券 -->
+    <section id="pageCoupons" class="channel-page" style="display: none;"></section>
   </main>
 
   <!-- 通用弹窗 -->
@@ -125,10 +142,17 @@
     </div>
   </div>
 
+  <!-- 全屏优惠券大图预览 -->
+  <div id="couponLightbox" class="coupon-lightbox hidden" role="dialog" aria-modal="true">
+    <button id="couponLightboxCloseBtn" class="coupon-lightbox-close" type="button" aria-label="关闭预览">✕</button>
+    <div id="couponLightboxContent" class="coupon-lightbox-content"></div>
+  </div>
+
   <input id="importFileInput" type="file" accept=".json" style="display: none;" />
   <input id="imageUploadInput" type="file" accept="image/*" style="display: none;" />
+  <input id="couponImageUploadInput" type="file" accept="image/*" style="display: none;" />
   <div id="toast" class="toast"></div>
 
-  <script type="module" src="./js/app.js?v=4"></script>
+  <script type="module" src="./js/app.js?v=7"></script>
 </body>
 </html>

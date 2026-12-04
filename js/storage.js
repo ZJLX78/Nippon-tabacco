@@ -2,7 +2,7 @@
  * 本地缓存 + 后端自动同步（/api/state：本地文件 local_data.json / Vercel Upstash Redis）
  * 以及实时卡组织汇率同步（/api/rates）与 JSON 导入导出
  */
-import { DEFAULT_CONFIG, DEFAULT_PRODUCTS } from './data.js';
+import { DEFAULT_CONFIG, DEFAULT_PRODUCTS, DEFAULT_COUPONS } from './data.js?v=7';
 
 const STORAGE_KEY = 'jp_cigarette_profit_calc_v1';
 
@@ -33,6 +33,10 @@ function normalizeProduct(p) {
     currency: p.currency === 'CNY' ? 'CNY' : 'JPY',
     originalPrice: Number(p.originalPrice) || 0,
     noCoupon: Boolean(p.noCoupon),
+    fixedDiscountRate:
+      p.fixedDiscountRate !== null && p.fixedDiscountRate !== '' && Number(p.fixedDiscountRate) > 0 && Number(p.fixedDiscountRate) < 1
+        ? Number(p.fixedDiscountRate)
+        : null,
     discountNote: p.discountNote || '',
     sellPriceCny: p.sellPriceCny !== null && p.sellPriceCny !== '' && Number(p.sellPriceCny) > 0
       ? Number(p.sellPriceCny)
@@ -46,6 +50,15 @@ function normalizeProduct(p) {
   };
 }
 
+function normalizeCoupon(c) {
+  return {
+    id: c.id || `coupon-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: c.name || '未命名优惠券',
+    scope: c.scope || '见图中商店',
+    imageUrl: c.imageUrl || '',
+  };
+}
+
 export function normalizeState(parsed) {
   if (!parsed || typeof parsed !== 'object') return getDefaultState();
   return {
@@ -54,6 +67,10 @@ export function normalizeState(parsed) {
       Array.isArray(parsed.products) && parsed.products.length > 0
         ? parsed.products.map(normalizeProduct)
         : deepClone(DEFAULT_PRODUCTS),
+    coupons:
+      Array.isArray(parsed.coupons) && parsed.coupons.length > 0
+        ? parsed.coupons.map(normalizeCoupon)
+        : deepClone(DEFAULT_COUPONS),
     savedAt: parsed.savedAt || null,
   };
 }
@@ -84,6 +101,7 @@ export function saveLocalOnly(state) {
     version: 1,
     config: state.config,
     products: state.products,
+    coupons: state.coupons || deepClone(DEFAULT_COUPONS),
     savedAt,
   };
   try {
@@ -171,6 +189,7 @@ export function getDefaultState() {
   return {
     config: deepClone(DEFAULT_CONFIG),
     products: deepClone(DEFAULT_PRODUCTS),
+    coupons: deepClone(DEFAULT_COUPONS),
     savedAt: null,
   };
 }
@@ -212,6 +231,7 @@ export function exportStateAsJson(state) {
     exportedAt: new Date().toISOString(),
     config: state.config,
     products: state.products,
+    coupons: state.coupons || deepClone(DEFAULT_COUPONS),
     savedAt: state.savedAt || new Date().toISOString(),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
