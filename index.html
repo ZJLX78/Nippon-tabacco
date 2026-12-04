@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>日本香烟扫货利润计算器</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <!-- 第一行：品牌 + 工具按钮 -->
+      <div class="topbar-row-head">
+        <div class="brand">
+          <div class="brand-icon">烟</div>
+          <div>
+            <h1 class="brand-title">日本扫货利润计算器</h1>
+            <div class="brand-sub">
+              <span class="category-pill">香烟 / IQOS</span>
+              <span id="syncStatusPill" class="sync-pill">连接中...</span>
+              <span id="headerRuleMeta" class="hide-xs">免税 4 方案 · 本土退税 ÷1.1</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button id="openSettingsBtn" class="btn btn-sm" type="button">备忘/设置</button>
+          <button id="openAddProductBtn" class="btn btn-sm" type="button">+ 商品</button>
+          <button id="openDataBtn" class="btn btn-sm" type="button">备份</button>
+        </div>
+      </div>
+
+      <!-- 第二行：页面最上方 3 渠道刷卡汇率一键切换条 -->
+      <div class="rate-toolbar">
+        <div class="rate-channel-group" id="rateChannelGroup" role="group" aria-label="刷卡汇率切换">
+          <!-- JS 动态渲染 Visa / 银联 / 日元现金 3 个切换按钮 -->
+        </div>
+
+        <div class="rate-edit-wrap">
+          <div class="rate-input-box" title="当前选中渠道的 1 日元折合人民币汇率，可直接修改">
+            <span id="activeRateLabel" class="rate-label">银联</span>
+            <input
+              id="exchangeRateInput"
+              class="rate-input"
+              type="number"
+              inputmode="decimal"
+              step="0.00001"
+              min="0.01"
+              max="0.2"
+              value="0.04158"
+            />
+          </div>
+          <button id="syncRateBtn" class="btn btn-sm btn-primary" type="button">
+            同步卡组织汇率
+          </button>
+        </div>
+
+        <div id="headerRateMeta" class="rate-meta-line">正在准备汇率...</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 购买渠道页面切换栏 + 批量改价 -->
+    <div class="mode-bar">
+      <div class="mode-tabs" role="tablist" aria-label="购买渠道与功能切换">
+        <button
+          id="tabDutyFreeBtn"
+          class="mode-tab active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+        >
+          <span>免税版香烟</span>
+          <span id="dutyFreeCountDesc" class="mode-tab-desc">机场免税</span>
+        </button>
+        <button
+          id="tabDomesticBtn"
+          class="mode-tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+        >
+          <span>本土版香烟</span>
+          <span id="domesticCountDesc" class="mode-tab-desc">堂吉诃德 / 便利店</span>
+        </button>
+        <button
+          id="tabBulkBtn"
+          class="mode-tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+        >
+          <span>批量改价</span>
+          <span class="mode-tab-desc">原价 / 售价</span>
+        </button>
+      </div>
+
+      <div id="pageSummaryMeta" class="mode-meta"></div>
+    </div>
+
+    <!-- 页面一：免税版香烟 -->
+    <section id="pageDutyFree" class="channel-page"></section>
+
+    <!-- 页面二：本土版香烟 -->
+    <section id="pageDomestic" class="channel-page" style="display: none;"></section>
+
+    <!-- 页面三：批量改价 -->
+    <section id="pageBulk" class="channel-page" style="display: none;"></section>
+  </main>
+
+  <!-- 通用弹窗 -->
+  <div id="modalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle">详情</h3>
+        <button id="modalCloseBtn" class="btn btn-sm btn-ghost" type="button">✕ 关闭</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+      <div id="modalFooter" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <input id="importFileInput" type="file" accept=".json" style="display: none;" />
+  <input id="imageUploadInput" type="file" accept="image/*" style="display: none;" />
+  <div id="toast" class="toast"></div>
+
+  <script type="module" src="./js/app.js?v=2"></script>
+</body>
+</html>
