@@ -40,11 +40,23 @@ import {
 } from './storage.js';
 
 // ========================
-// 全局状态
+// 全局状态与权限锁
 // ========================
+const EDIT_PASSWORD = 'zhang123';
+const EDIT_SESSION_KEY = 'jp_cig_edit_unlocked_v1';
+
 let state = loadState();
 
+function isSessionUnlocked() {
+  try {
+    return sessionStorage.getItem(EDIT_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 const ui = {
+  isEditMode: isSessionUnlocked(),
   page: getInitialPageFromHash(), // 'duty_free' | 'domestic' | 'bulk'
   priceBasis: 'normal', // 'normal' | 'fast'
 
@@ -77,7 +89,7 @@ const ui = {
 function getInitialPageFromHash() {
   const hash = (window.location.hash || '').replace('#', '');
   if (hash === 'domestic') return 'domestic';
-  if (hash === 'bulk') return 'bulk';
+  if (hash === 'bulk' && isSessionUnlocked()) return 'bulk';
   return 'duty_free';
 }
 
@@ -104,6 +116,7 @@ const els = {
   pageDomestic: document.getElementById('pageDomestic'),
   pageBulk: document.getElementById('pageBulk'),
 
+  toggleEditModeBtn: document.getElementById('toggleEditModeBtn'),
   openSettingsBtn: document.getElementById('openSettingsBtn'),
   openAddProductBtn: document.getElementById('openAddProductBtn'),
   openDataBtn: document.getElementById('openDataBtn'),
@@ -303,6 +316,19 @@ function renderHeader() {
 
   els.activeRateLabel.textContent = activeChannelObj.label;
   els.exchangeRateInput.value = activeEntry.value;
+  els.exchangeRateInput.disabled = !ui.isEditMode;
+  els.syncRateBtn.style.display = ui.isEditMode ? '' : 'none';
+
+  // 编辑模式 / 只读模式顶部控件控制
+  if (els.toggleEditModeBtn) {
+    els.toggleEditModeBtn.textContent = ui.isEditMode ? '🔓 编辑模式' : '🔒 只读模式';
+    els.toggleEditModeBtn.classList.toggle('btn-lock-edit', ui.isEditMode);
+    els.toggleEditModeBtn.classList.toggle('btn-lock-readonly', !ui.isEditMode);
+    els.toggleEditModeBtn.title = ui.isEditMode ? '点击切换回只读模式' : '点击输入密码开启编辑模式';
+  }
+  els.openSettingsBtn.textContent = ui.isEditMode ? '备忘/设置' : '采购备忘';
+  els.openAddProductBtn.style.display = ui.isEditMode ? '' : 'none';
+  els.openDataBtn.style.display = ui.isEditMode ? '' : 'none';
 
   const metaParts = [];
   if (activeEntry.source) metaParts.push(activeEntry.source);
@@ -322,6 +348,9 @@ function renderHeader() {
 }
 
 function renderTabs() {
+  if (!ui.isEditMode && ui.page === 'bulk') {
+    ui.page = 'duty_free';
+  }
   const isDf = ui.page === 'duty_free';
   const isDm = ui.page === 'domestic';
   const isBulk = ui.page === 'bulk';
@@ -330,6 +359,7 @@ function renderTabs() {
   els.tabDutyFreeBtn.setAttribute('aria-selected', String(isDf));
   els.tabDomesticBtn.classList.toggle('active', isDm);
   els.tabDomesticBtn.setAttribute('aria-selected', String(isDm));
+  els.tabBulkBtn.style.display = ui.isEditMode ? '' : 'none';
   els.tabBulkBtn.classList.toggle('active', isBulk);
   els.tabBulkBtn.setAttribute('aria-selected', String(isBulk));
 
@@ -406,6 +436,9 @@ function renderProductListSection({
             </div>
           </td>
           <td class="num">
+            ${
+              ui.isEditMode
+                ? `
             <div class="inline-price-cell">
               <span>${unitPrefix}</span>
               <input
@@ -418,7 +451,9 @@ function renderProductListSection({
                 data-inline-orig="${escapeHtml(product.id)}"
                 title="直接修改原价并自动重算"
               />
-            </div>
+            </div>`
+                : `<div class="readonly-price-main">${product.currency === 'CNY' ? formatCny(product.originalPrice) : formatJpy(product.originalPrice)}</div>`
+            }
             <div class="profit-sub" style="margin-top: 3px;">
               ${
                 product.currency === 'CNY'
@@ -446,6 +481,9 @@ function renderProductListSection({
             </div>
           </td>
           <td class="num">
+            ${
+              ui.isEditMode
+                ? `
             <div class="inline-price-stack">
               <div class="inline-price-cell">
                 <span>正常 ¥</span>
@@ -475,7 +513,13 @@ function renderProductListSection({
                   title="修改快速出手/回收价"
                 />
               </div>
-            </div>
+            </div>`
+                : `
+            <div class="inline-price-stack">
+              <div class="readonly-price-main">正常 ${formatCny(product.sellPriceCny)}</div>
+              <div class="readonly-price-sub">${product.fastSellPriceCny ? `快速 ${formatCny(product.fastSellPriceCny)}` : '未填快速价'}</div>
+            </div>`
+            }
           </td>
           <td class="num">
             <div class="profit-cell-stack">
@@ -504,6 +548,9 @@ function renderProductListSection({
             >
               ${isExpanded ? '收起' : '明细'}
             </button>
+            ${
+              ui.isEditMode
+                ? `
             <button
               type="button"
               class="btn btn-sm btn-ghost"
@@ -518,7 +565,9 @@ function renderProductListSection({
               data-edit-product="${escapeHtml(product.id)}"
             >
               编辑
-            </button>
+            </button>`
+                : ''
+            }
           </td>
         </tr>
         ${
@@ -614,6 +663,9 @@ function renderProductListSection({
               >
                 ${isExpanded ? '收起明细' : '算账明细'}
               </button>
+              ${
+                ui.isEditMode
+                  ? `
               <button
                 type="button"
                 class="btn btn-sm"
@@ -627,7 +679,9 @@ function renderProductListSection({
                 data-edit-product="${escapeHtml(product.id)}"
               >
                 编辑
-              </button>
+              </button>`
+                  : ''
+              }
             </div>
           </div>
 
@@ -649,7 +703,7 @@ function renderProductListSection({
             <th>${costColHeader}</th>
             <th>出售价格 (¥)</th>
             <th>净利润 / 溢价率</th>
-            <th style="width: 148px;">操作</th>
+            <th style="width: ${ui.isEditMode ? '148px' : '72px'};">操作</th>
           </tr>
         </thead>
         <tbody>${desktopRowsHtml}</tbody>
@@ -1197,6 +1251,10 @@ function renderAll() {
 }
 
 function switchPage(page) {
+  if (!ui.isEditMode && page === 'bulk') {
+    showToast('只读模式下无法使用批量改价，请先解锁编辑模式');
+    page = 'duty_free';
+  }
   ui.page = page;
   const hashMap = { duty_free: '#duty-free', domestic: '#domestic', bulk: '#bulk' };
   if (window.location.hash !== hashMap[page]) {
@@ -1223,7 +1281,7 @@ function closeModal() {
   ui.pendingImageProductId = null;
 }
 
-// 1. 商品预览图弹窗（支持看大图、填路径/URL、或本地选图压缩上传）
+// 1. 商品预览图弹窗（编辑模式下支持选图/填路径；只读模式下仅看大图）
 function openImageModal(productId) {
   const product = state.products.find((p) => p.id === productId);
   if (!product) return;
@@ -1239,14 +1297,19 @@ function openImageModal(productId) {
       <div class="image-preview-stage">
         <div style="font-size: 36px;">🖼️</div>
         <div style="font-weight: 700; color: var(--text);">暂未添加预览图</div>
+        ${
+          ui.isEditMode
+            ? `
         <div style="font-size: 12px; max-width: 420px;">
           你可以点击下方 <strong>从手机/电脑选图</strong> 直接上传（会自动压缩以便云端同步），
           或者把图片放入项目的 <code>images/</code> 文件夹后填写相对路径（如 <code>./images/peace.jpg</code>）。
-        </div>
+        </div>`
+            : `<div style="font-size: 12px; max-width: 420px;">当前为只读模式，如需上传图片请先输入密码切换至编辑模式。</div>`
+        }
       </div>`;
 
-  const bodyHtml = `
-    ${stageHtml}
+  const editControlsHtml = ui.isEditMode
+    ? `
     <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
       <button id="modalUploadImgBtn" type="button" class="btn btn-primary">
         📷 从手机/电脑选图上传
@@ -1264,19 +1327,25 @@ function openImageModal(productId) {
       <div class="form-hint">
         ${product.imageUrl?.startsWith('data:') ? '当前已使用本地上传的压缩图片（已自动保存同步）。' : '支持项目 images/ 目录下的相对路径或任意公开图片链接。'}
       </div>
-    </div>
-  `;
+    </div>`
+    : '';
+
+  const bodyHtml = `${stageHtml}${editControlsHtml}`;
 
   openModal(
     `预览图 · ${product.name}`,
     bodyHtml,
-    `
+    ui.isEditMode
+      ? `
       <button type="button" class="btn" id="modalCancelBtn">关闭</button>
       <button type="button" class="btn btn-primary" id="modalSaveImgUrlBtn">保存路径</button>
     `
+      : `<button type="button" class="btn" id="modalCancelBtn">关闭</button>`
   );
 
   document.getElementById('modalCancelBtn').addEventListener('click', closeModal);
+
+  if (!ui.isEditMode) return;
 
   document.getElementById('modalUploadImgBtn').addEventListener('click', () => {
     els.imageUploadInput.value = '';
@@ -1546,8 +1615,29 @@ function openProductModal(productId = null, duplicateFromId = null) {
   });
 }
 
-// 3. 备忘 / 设置弹窗
+// 3. 备忘 / 设置弹窗（只读模式下仅展示备忘，不提供修改）
 function openSettingsModal() {
+  if (!ui.isEditMode) {
+    const notesLines = String(state.config.buyingNotes || '暂无采购备忘')
+      .split('\n')
+      .filter((l) => l.trim())
+      .map((l) => `<li style="margin-bottom: 6px;">${escapeHtml(l)}</li>`)
+      .join('');
+
+    const bodyHtml = `
+      <div style="background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 12px; font-size: 13px;">
+        <div style="font-weight: 700; margin-bottom: 6px;">单条额外固定成本：${formatCny(state.config.extraFeeCny ?? 0)}</div>
+        <div style="font-weight: 700; margin: 10px 0 6px;">采购备忘录 & 海关/免税店情报</div>
+        <ul style="margin: 0; padding-left: 18px; color: var(--text-secondary); line-height: 1.6;">
+          ${notesLines}
+        </ul>
+      </div>
+    `;
+    openModal('采购备忘（只读）', bodyHtml, `<button type="button" class="btn" id="setCancelBtn">关闭</button>`);
+    document.getElementById('setCancelBtn').addEventListener('click', closeModal);
+    return;
+  }
+
   const bodyHtml = `
     <div class="form-grid">
       <div class="form-field full">
@@ -1671,7 +1761,9 @@ async function syncRatesFromServer(silent = false) {
       }
     }
 
-    saveState(state);
+    if (ui.isEditMode) {
+      saveState(state);
+    }
     renderAll();
     if (!silent) {
       showToast('已同步最新 Visa / 银联 / 银行日元汇率');
@@ -1686,21 +1778,105 @@ async function syncRatesFromServer(silent = false) {
   }
 }
 
+// 5. 解锁编辑模式密码弹窗
+function openUnlockModal() {
+  const bodyHtml = `
+    <div style="font-size: 13px; color: var(--text-secondary);">
+      当前为<strong>只读模式</strong>，可自由切换汇率渠道、免税方案与退税开关查看利润，但无法修改价格或商品数据。
+    </div>
+    <div class="form-field">
+      <label for="unlockPasswordInput">请输入编辑密码</label>
+      <input
+        id="unlockPasswordInput"
+        type="password"
+        placeholder="输入密码解锁编辑权限"
+        autocomplete="current-password"
+      />
+      <div id="unlockErrorMsg" class="form-hint" style="color: var(--profit-loss); display: none;"></div>
+    </div>
+  `;
+
+  openModal(
+    '开启编辑模式',
+    bodyHtml,
+    `
+      <button type="button" class="btn" id="unlockCancelBtn">取消</button>
+      <button type="button" class="btn btn-primary" id="unlockConfirmBtn">确认解锁</button>
+    `
+  );
+
+  const pwdInput = document.getElementById('unlockPasswordInput');
+  const errMsg = document.getElementById('unlockErrorMsg');
+  const confirmBtn = document.getElementById('unlockConfirmBtn');
+
+  setTimeout(() => pwdInput?.focus(), 30);
+
+  const tryUnlock = () => {
+    if (pwdInput.value === EDIT_PASSWORD) {
+      ui.isEditMode = true;
+      try {
+        sessionStorage.setItem(EDIT_SESSION_KEY, '1');
+      } catch {
+        // 忽略 sessionStorage 限制
+      }
+      closeModal();
+      renderAll();
+      showToast('已解锁编辑模式');
+    } else {
+      errMsg.textContent = '密码错误，请重试';
+      errMsg.style.display = 'block';
+      pwdInput.focus();
+      pwdInput.select();
+    }
+  };
+
+  document.getElementById('unlockCancelBtn').addEventListener('click', closeModal);
+  confirmBtn.addEventListener('click', tryUnlock);
+  pwdInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      tryUnlock();
+    }
+  });
+}
+
 // ========================
 // 事件绑定
 // ========================
+els.toggleEditModeBtn?.addEventListener('click', () => {
+  if (ui.isEditMode) {
+    ui.isEditMode = false;
+    try {
+      sessionStorage.removeItem(EDIT_SESSION_KEY);
+    } catch {
+      // 忽略
+    }
+    if (ui.page === 'bulk') {
+      ui.page = 'duty_free';
+      history.replaceState(null, '', '#duty-free');
+    }
+    renderAll();
+    showToast('已切换回只读模式');
+  } else {
+    openUnlockModal();
+  }
+});
+
 els.rateChannelGroup.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-rate-channel]');
   if (!btn) return;
   const ch = btn.dataset.rateChannel;
   if (ch && state.config.rates[ch]) {
     state.config.activeRateChannel = ch;
-    saveState(state);
+    if (ui.isEditMode) {
+      saveState(state);
+    }
     renderAll();
   }
 });
 
 els.exchangeRateInput.addEventListener('change', () => {
+  if (!ui.isEditMode) return;
   const val = Number(els.exchangeRateInput.value);
   const activeId = state.config.activeRateChannel || 'unionpay';
   if (val > 0.005 && val < 0.25) {

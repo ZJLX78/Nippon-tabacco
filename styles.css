@@ -337,6 +337,48 @@ html, body {
   background: var(--profit-loss-bg);
 }
 
+.btn-lock-readonly {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #475569;
+  font-weight: 600;
+}
+
+.btn-lock-readonly:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.btn-lock-edit {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #047857;
+  font-weight: 700;
+}
+
+.btn-lock-edit:hover {
+  background: #d1fae5;
+  border-color: #34d399;
+}
+
+.readonly-price-main {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.readonly-price-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.rate-input:disabled {
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  border-color: var(--border);
+  cursor: default;
+}
+
 /* ===========================
    MAIN CONTAINER & PAGE TABS
    =========================== */

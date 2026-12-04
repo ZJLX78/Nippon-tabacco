@@ -27,9 +27,10 @@
         </div>
 
         <div class="topbar-actions">
-          <button id="openSettingsBtn" class="btn btn-sm" type="button">备忘/设置</button>
-          <button id="openAddProductBtn" class="btn btn-sm" type="button">+ 商品</button>
-          <button id="openDataBtn" class="btn btn-sm" type="button">备份</button>
+          <button id="toggleEditModeBtn" class="btn btn-sm btn-lock-readonly" type="button">🔒 只读模式</button>
+          <button id="openSettingsBtn" class="btn btn-sm" type="button">采购备忘</button>
+          <button id="openAddProductBtn" class="btn btn-sm" type="button" style="display: none;">+ 商品</button>
+          <button id="openDataBtn" class="btn btn-sm" type="button" style="display: none;">备份</button>
         </div>
       </div>
 
@@ -128,6 +129,6 @@
   <input id="imageUploadInput" type="file" accept="image/*" style="display: none;" />
   <div id="toast" class="toast"></div>
 
-  <script type="module" src="./js/app.js?v=2"></script>
+  <script type="module" src="./js/app.js?v=4"></script>
 </body>
 </html>
